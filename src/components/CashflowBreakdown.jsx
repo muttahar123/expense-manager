@@ -15,6 +15,7 @@ export default function CashflowBreakdown({ summary }) {
   const income = Number(totals?.income) || 0;
   const investmentReturns = Number(totals?.investmentReturns) || 0;
   const savingsBalance = Number(totals?.savingsBalance) || 0;
+  const isLowSavings = savingsBalance < 5000;
 
   if (!summary) {
     return (
@@ -72,16 +73,16 @@ export default function CashflowBreakdown({ summary }) {
         })}
       </div>
 
-      <div className="rounded-2xl border border-green-300/15 bg-green-300/[0.055] p-4 sm:p-5">
+      <div className={`rounded-2xl border p-4 sm:p-5 ${isLowSavings ? 'border-red-400/20 bg-red-400/[0.055]' : 'border-green-300/15 bg-green-300/[0.055]'}`}>
         <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-green-100/65">Savings balance · running total</p>
-            <p className="mt-1 text-xl font-semibold tabular-nums text-green-50">{format(savingsBalance)}</p>
+            <p className={`text-[10px] font-semibold uppercase tracking-[0.16em] ${isLowSavings ? 'text-red-200/75' : 'text-green-100/65'}`}>Savings balance · running total</p>
+            <p className={`mt-1 text-xl font-semibold tabular-nums ${isLowSavings ? 'text-red-300' : 'text-green-50'}`}>{format(savingsBalance)}</p>
           </div>
-          <span className="text-xs tabular-nums text-green-100/70">{Math.round(savingsShare)}% of this month’s income</span>
+          <span className={`text-xs tabular-nums ${isLowSavings ? 'text-red-200/75' : 'text-green-100/70'}`}>{Math.round(savingsShare)}% of this month’s income</span>
         </div>
         <div className="h-2.5 overflow-hidden rounded-full bg-black/30" role="progressbar" aria-label="Running savings balance as a share of this month's income" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.max(0, Math.min(Math.round(savingsShare), 100))}>
-          <div className="h-full rounded-full bg-gradient-to-r from-green-500 to-emerald-200 shadow-[0_0_16px_rgba(74,222,128,0.3)] transition-[width] duration-700" style={{ width: `${Math.max(0, Math.min(savingsShare, 100))}%` }} />
+          <div className={`h-full rounded-full transition-[width] duration-700 ${isLowSavings ? 'bg-gradient-to-r from-red-600 to-red-300 shadow-[0_0_16px_rgba(248,113,113,0.3)]' : 'bg-gradient-to-r from-green-500 to-emerald-200 shadow-[0_0_16px_rgba(74,222,128,0.3)]'}`} style={{ width: `${Math.max(0, Math.min(savingsShare, 100))}%` }} />
         </div>
       </div>
 
