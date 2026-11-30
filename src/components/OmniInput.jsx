@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useForm } from 'react-hook-form';
 import { motion, AnimatePresence, LayoutGroup } from 'framer-motion';
 import {
@@ -37,21 +38,26 @@ export default function OmniInput({ onSaved, investments = [] }) {
   const [categoryQuery, setCategoryQuery] = useState('');
   const [status, setStatus] = useState(null); // 'saving' | 'saved' | 'error'
   const [errorMessage, setErrorMessage] = useState('');
+  const [fundsAlert, setFundsAlert] = useState(null);
   const { suggestions, remember } = useRecentCategories();
-  const { symbol: currency } = useUser();
+  const { symbol: currency, format } = useUser();
 
   const {
     register,
     handleSubmit,
     reset,
     setValue,
+    clearErrors,
+    unregister,
     watch,
     formState: { errors, isSubmitting },
   } = useForm({
+    shouldUnregister: true,
     defaultValues: { amount: '', category: '', date: todayISO(), notes: '', assetType: 'Stocks', investmentId: '', sale: true },
   });
 
   const categoryValue = watch('category');
+  const activeInvestments = investments.filter((item) => item.status === 'Active');
 
   const categoryOptions = useMemo(() => {
     if (type === 'Income') return INCOME_CATEGORIES;
@@ -63,16 +69,23 @@ export default function OmniInput({ onSaved, investments = [] }) {
   const visibleCategoryChoices = categoryQuery.trim()
     ? categoryChoices.filter((category) => category.toLowerCase().includes(categoryQuery.trim().toLowerCase()))
     : categoryChoices;
-  const categoryField = register('category', { required: type === 'Investment' ? 'Name this holding' : 'Choose a category' });
+  const categoryField = type === 'Return' ? null : register('category', {
+    required: type === 'Investment' ? 'Name this holding' : 'Choose a category',
+  });
 
   // Smart default: pre-select a sensible category per type.
   useEffect(() => {
+    if (type === 'Return') {
+      unregister('category');
+      clearErrors('category');
+      return;
+    }
     const recent = suggestions(type);
     const fallback = type === 'Income' ? 'Salary' : type === 'Investment' ? '' : '';
     setValue('category', recent[0] || fallback);
     setCategoryQuery('');
     setCategoryOpen(false);
-  }, [type, setValue, suggestions]);
+  }, [type, setValue, clearErrors, unregister, suggestions]);
 
   const onSubmit = async (data) => {
     setStatus('saving');
@@ -91,12 +104,17 @@ export default function OmniInput({ onSaved, investments = [] }) {
         if (type === 'Investment') payload.assetType = data.assetType;
         await createTransaction(payload);
       }
-      remember(type, data.category);
+      if (data.category) remember(type, data.category);
       setStatus('saved');
-      reset({ amount: '', category: data.category, date: todayISO(), notes: '', assetType: data.assetType, investmentId: '', sale: true });
+      reset({ amount: '', category: data.category || '', date: todayISO(), notes: '', assetType: data.assetType, investmentId: '', sale: true });
       onSaved?.();
       setTimeout(() => setStatus(null), 1600);
     } catch (err) {
+      if (err?.code === 'INSUFFICIENT_FUNDS') {
+        setFundsAlert({ requested: err.requested, available: err.available });
+        setStatus(null);
+        return;
+      }
       const missingRealizedColumn = /realized_value.*schema cache|schema cache.*realized_value/i.test(err?.message || '');
       setErrorMessage(missingRealizedColumn
         ? "Your database needs the investment-return update. In Supabase SQL Editor, run: ALTER TABLE public.investments ADD COLUMN IF NOT EXISTS realized_value numeric NOT NULL DEFAULT 0 CHECK (realized_value >= 0); then run NOTIFY pgrst, 'reload schema'; and retry."
@@ -108,6 +126,7 @@ export default function OmniInput({ onSaved, investments = [] }) {
   };
 
   return (
+    <>
     <motion.div
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
@@ -177,13 +196,13 @@ export default function OmniInput({ onSaved, investments = [] }) {
         {/* Category / Asset */}
         <div>
           <label className="block text-xs font-medium text-slate-400 mb-1.5">
-            {type === 'Investment' ? 'Asset name' : type === 'Return' ? 'Return amount' : 'Category'}
+            {type === 'Investment' ? 'Asset name' : type === 'Return' ? 'Investment to close' : 'Category'}
           </label>
 
           {type === 'Return' ? (
             <select {...register('investmentId', { required: 'Choose an investment' })} className="w-full rounded-2xl bg-ink-900 border border-white/10 px-4 py-3 text-white outline-none">
               <option value="">Choose investment…</option>
-              {investments.filter((item) => item.status === 'Active').map((item) => <option key={item.id} value={item.id}>{item.assetName} · {item.assetType}</option>)}
+              {activeInvestments.map((item) => <option key={item.id} value={item.id}>{item.assetName} · {item.assetType}</option>)}
             </select>
           ) : type === 'Investment' ? (
             <input
@@ -226,7 +245,8 @@ export default function OmniInput({ onSaved, investments = [] }) {
             </div>
           )}
           {errors.investmentId && <p className="mt-1 text-xs text-accent-expense">{errors.investmentId.message}</p>}
-          {errors.category && <p className="mt-1 text-xs text-accent-expense">{errors.category.message}</p>}
+          {type === 'Return' && activeInvestments.length === 0 && <p className="mt-2 text-xs text-slate-400">No active investments are available to close.</p>}
+          {type !== 'Return' && errors.category && <p className="mt-1 text-xs text-accent-expense">{errors.category.message}</p>}
 
           {/* Recent-habit suggestion chips */}
           <AnimatePresence>
@@ -311,7 +331,7 @@ export default function OmniInput({ onSaved, investments = [] }) {
         <motion.button
           whileTap={{ scale: 0.97 }}
           type="submit"
-          disabled={isSubmitting || status === 'saving'}
+          disabled={isSubmitting || status === 'saving' || (type === 'Return' && activeInvestments.length === 0)}
           className={`w-full rounded-2xl py-4 text-base font-bold text-ink-900 ${typeAccent[type]} disabled:opacity-60 transition`}
         >
           {status === 'saving'
@@ -335,5 +355,17 @@ export default function OmniInput({ onSaved, investments = [] }) {
         </AnimatePresence>
       </form>
     </motion.div>
+    {fundsAlert && createPortal(
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) setFundsAlert(null); }}>
+        <div role="alertdialog" aria-modal="true" aria-labelledby="insufficient-funds-title" className="glass-panel w-full max-w-sm p-6 shadow-2xl">
+          <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-amber-300/20 bg-amber-300/10 text-xl text-amber-200">!</div>
+          <h3 id="insufficient-funds-title" className="text-lg font-semibold text-white">Not enough savings for this investment</h3>
+          <p className="mt-2 text-sm leading-6 text-slate-300">This investment costs <strong className="text-white">{format(fundsAlert.requested)}</strong>, but your available balance is <strong className="text-white">{format(fundsAlert.available)}</strong>. Lower the amount or add income first.</p>
+          <button type="button" autoFocus onClick={() => setFundsAlert(null)} className="mt-5 w-full rounded-xl bg-green-200 px-4 py-3 text-sm font-bold text-ink-900">Got it</button>
+        </div>
+      </div>,
+      document.body
+    )}
+    </>
   );
 }

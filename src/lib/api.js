@@ -15,6 +15,49 @@ const unwrap = ({ data, error }) => {
   return data;
 };
 
+async function getAllLedgerTransactions() {
+  const rows = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const page = unwrap(await supabase
+      .from('transactions')
+      .select('type, amount, category, investment_id')
+      .order('date', { ascending: true })
+      .range(offset, offset + pageSize - 1));
+    rows.push(...page);
+    if (page.length < pageSize) return rows;
+  }
+}
+
+function transactionAffectsSavings(row) {
+  const amount = Number(row.amount) || 0;
+  const isInvestmentPayout = row.type === 'Income' && (row.investment_id || /^Investment (return|sale)$/i.test(row.category || ''));
+  if (isInvestmentPayout || row.type === 'Income') return amount;
+  if (row.type === 'Expense' || row.type === 'Investment') return -amount;
+  return 0;
+}
+
+async function getCurrentAvailableBalance() {
+  const [transactions, loans] = await Promise.all([
+    getAllLedgerTransactions(),
+    supabase.from('loans').select('direction, outstanding_amount').then(unwrap),
+  ]);
+  const ledgerBalance = transactions.reduce((balance, row) => balance + transactionAffectsSavings(row), 0);
+  const loanBalance = loans.reduce((balance, loan) => {
+    const amount = Number(loan.outstanding_amount) || 0;
+    return balance + (loan.direction === 'Borrowed' ? amount : -amount);
+  }, 0);
+  return round(ledgerBalance + loanBalance);
+}
+
+function insufficientFundsError(requested, available) {
+  const error = new Error('This investment is more than your available savings.');
+  error.code = 'INSUFFICIENT_FUNDS';
+  error.requested = requested;
+  error.available = available;
+  return error;
+}
+
 function mapInvestment(row) {
   const investedAmount = Number(row.invested_amount) || 0;
   const currentValue = Number(row.current_value) || 0;
@@ -85,46 +128,87 @@ export async function createTransaction(input) {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
   if (!user) throw new Error('Please sign in to add a transaction.');
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount greater than zero.');
+  if (input.type === 'Investment') {
+    const available = await getCurrentAvailableBalance();
+    if (amount > available + 0.009) throw insufficientFundsError(amount, available);
+  }
+
   let investmentId = input.investment || null;
+  let createdInvestmentId = null;
   if (input.type === 'Investment' && !investmentId && input.assetType) {
     const row = unwrap(await supabase.from('investments').insert({
       user_id: user.id, asset_name: input.category || input.assetName || 'Untitled',
-      asset_type: input.assetType, invested_amount: input.amount, current_value: input.amount,
+      asset_type: input.assetType, invested_amount: amount, current_value: amount,
     }).select('*').single());
     investmentId = row.id;
+    createdInvestmentId = row.id;
   }
   const bucket = input.bucket || (input.type === 'Income' ? 'Income' : input.type === 'Investment' ? 'Investments' : CATEGORY_TO_BUCKET[input.category] || 'Wants');
-  const row = unwrap(await supabase.from('transactions').insert({
-    user_id: user.id, type: input.type, amount: input.amount, category: input.category,
-    bucket, date: input.date ? new Date(input.date).toISOString() : new Date().toISOString(),
-    notes: input.notes || null, investment_id: investmentId,
-  }).select('*').single());
-  return mapTransaction(row);
+  try {
+    const row = unwrap(await supabase.from('transactions').insert({
+      user_id: user.id, type: input.type, amount, category: input.category,
+      bucket, date: input.date ? new Date(input.date).toISOString() : new Date().toISOString(),
+      notes: input.notes || null, investment_id: investmentId,
+    }).select('*').single());
+    return mapTransaction(row);
+  } catch (error) {
+    if (createdInvestmentId) {
+      await supabase.from('investments').delete().eq('id', createdInvestmentId).eq('user_id', user.id);
+    }
+    throw error;
+  }
 }
 
 export async function createInvestmentReturn(input) {
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error) throw error;
   if (!user) throw new Error('Please sign in to add a return.');
-  const investment = unwrap(await supabase.from('investments').select('*').eq('id', input.investmentId).single());
   const amount = Number(input.amount);
-  const updates = { realized_value: (Number(investment.realized_value) || 0) + amount };
-  if (input.sale) {
-    // This control represents a full sale: proceeds are transferred to savings
-    // and the holding is no longer part of the active portfolio, regardless
-    // of whether its last manually entered market value matches the proceeds.
-    updates.current_value = 0;
-    updates.status = 'Closed';
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter a payout greater than zero.');
+  if (!input.investmentId) throw new Error('Choose an active investment first.');
+
+  const investment = unwrap(await supabase.from('investments').select('*').eq('id', input.investmentId).eq('user_id', user.id).maybeSingle());
+  if (!investment) throw new Error('That investment could not be found. Refresh the page and choose an active holding.');
+  if (investment.status !== 'Active') throw new Error('This investment is already closed. Refresh and choose an active holding.');
+
+  const previousValues = {
+    current_value: investment.current_value,
+    realized_value: investment.realized_value,
+    status: investment.status,
+    closed_at: investment.closed_at,
+  };
+  const isSale = input.sale === true;
+  const updates = {
+    realized_value: (Number(investment.realized_value) || 0) + amount,
+    ...(isSale ? { current_value: 0, status: 'Closed', closed_at: new Date().toISOString() } : {}),
+  };
+
+  let updateResult = await supabase.from('investments').update(updates).eq('id', investment.id).eq('user_id', user.id).select('id').single();
+  let realizedValueSupported = true;
+  if (updateResult.error && /realized_value.*(schema cache|column)|((schema cache|column).*realized_value)/i.test(updateResult.error.message || '')) {
+    realizedValueSupported = false;
+    const { realized_value: _ignored, ...compatibleUpdates } = updates;
+    updateResult = await supabase.from('investments').update(compatibleUpdates).eq('id', investment.id).eq('user_id', user.id).select('id').single();
   }
-  unwrap(await supabase.from('investments').update(updates).eq('id', investment.id).select('id').single());
-  const row = unwrap(await supabase.from('transactions').insert({
-    // Keep the existing schema-compatible transaction type, but route returns
-    // to savings and identify them by investment_id in all cashflow analysis.
-    user_id: user.id, type: 'Income', amount, category: input.sale ? 'Investment sale' : 'Investment return',
-    bucket: 'Savings', date: input.date ? new Date(input.date).toISOString() : new Date().toISOString(),
-    notes: input.notes || null, investment_id: investment.id,
-  }).select('*').single());
-  return mapTransaction(row);
+  unwrap(updateResult);
+
+  try {
+    const row = unwrap(await supabase.from('transactions').insert({
+      user_id: user.id, type: 'Income', amount,
+      category: isSale ? 'Investment sale' : 'Investment return',
+      bucket: 'Savings', date: input.date ? new Date(input.date).toISOString() : new Date().toISOString(),
+      notes: input.notes || null, investment_id: investment.id,
+    }).select('*').single());
+    return mapTransaction(row);
+  } catch (error) {
+    const rollback = { ...previousValues };
+    if (!realizedValueSupported) delete rollback.realized_value;
+    const rollbackResult = await supabase.from('investments').update(rollback).eq('id', investment.id).eq('user_id', user.id);
+    if (rollbackResult.error) error.message = `${error.message} The holding update could not be rolled back; refresh and check this investment before retrying.`;
+    throw error;
+  }
 }
 
 export async function listTransactions(params = {}) {
@@ -330,27 +414,10 @@ export async function getInsights(params = {}) {
     getProfileRow(),
     supabase.from('loans').select('direction, outstanding_amount').then(unwrap),
   ]);
-  // The dashboard shows a month view, but savings must carry over between
-  // months. Calculate the running balance from the user's full ledger.
-  let savingsBalance = 0;
-  if (params.from || params.to) {
-    const allRows = unwrap(await supabase.from('transactions').select('type, amount, category, investment_id'));
-    for (const row of allRows) {
-      const amount = Number(row.amount) || 0;
-      const isInvestmentReturn = row.type === 'Income' && (row.investment_id || /^Investment (return|sale)$/i.test(row.category || ''));
-      if (isInvestmentReturn) savingsBalance += amount;
-      else if (row.type === 'Income') savingsBalance += amount;
-      else if (row.type === 'Expense' || row.type === 'Investment') savingsBalance -= amount;
-    }
-  } else {
-    savingsBalance = transactions.reduce((balance, row) => {
-      const amount = Number(row.amount) || 0;
-      const isInvestmentReturn = row.type === 'Income' && (row.investment_id || /^Investment (return|sale)$/i.test(row.category || ''));
-      if (isInvestmentReturn || row.type === 'Income') return balance + amount;
-      if (row.type === 'Expense' || row.type === 'Investment') return balance - amount;
-      return balance;
-    }, 0);
-  }
+  // Use the same paged ledger balance as the pre-investment affordability
+  // check, so the amount shown on the dashboard matches the amount enforced.
+  const allRows = await getAllLedgerTransactions();
+  let savingsBalance = allRows.reduce((balance, row) => balance + transactionAffectsSavings(row), 0);
   const loanAdjustment = loans.reduce((balance, loan) => {
     const outstanding = Number(loan.outstanding_amount) || 0;
     return balance + (loan.direction === 'Borrowed' ? outstanding : -outstanding);
