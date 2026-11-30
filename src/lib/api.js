@@ -255,11 +255,30 @@ function portfolioSummary(investments) {
 }
 
 export async function listInvestments() {
-  const rows = unwrap(await supabase.from('investments').select('*').order('created_at', { ascending: false }));
-  // Closed/sold holdings stay in the database for transaction history, but
-  // should no longer appear as part of the current portfolio.
-  const investments = rows.filter((row) => row.status === 'Active').map(mapInvestment);
-  return { investments, summary: portfolioSummary(investments) };
+  const [rows, transactions] = await Promise.all([
+    supabase.from('investments').select('*').order('created_at', { ascending: false }).then(unwrap),
+    getAllLedgerTransactions(),
+  ]);
+  const payoutsByInvestment = transactions.reduce((payouts, transaction) => {
+    if (transaction.type === 'Income' && transaction.investment_id && /^Investment (return|sale)$/i.test(transaction.category || '')) {
+      payouts[transaction.investment_id] = (payouts[transaction.investment_id] || 0) + (Number(transaction.amount) || 0);
+    }
+    return payouts;
+  }, {});
+  const allInvestments = rows.map((row) => mapInvestment({
+    ...row,
+    // Rebuild payout totals from the ledger too. This preserves accurate past
+    // performance if an older database did not have realized_value yet.
+    realized_value: Math.max(Number(row.realized_value) || 0, payoutsByInvestment[row.id] || 0),
+  }));
+  const investments = allInvestments.filter((item) => item.status === 'Active');
+  const history = allInvestments.filter((item) => item.status === 'Closed');
+  return {
+    investments,
+    history,
+    summary: portfolioSummary(investments),
+    historySummary: portfolioSummary(history),
+  };
 }
 
 export async function updateInvestment(id, input) {

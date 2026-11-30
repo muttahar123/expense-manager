@@ -99,8 +99,10 @@ export default function InvestmentDashboard({ data, onRefresh }) {
   const { format } = useUser();
   const summary = data?.summary;
   const investments = data?.investments || [];
+  const history = data?.history || [];
+  const historySummary = data?.historySummary;
 
-  if (!investments.length) {
+  if (!investments.length && !history.length) {
     return (
       <div className="flex h-40 items-center justify-center text-sm text-slate-500">
         No investments yet — log one from the Quick Add panel (Investment tab).
@@ -114,10 +116,12 @@ export default function InvestmentDashboard({ data, onRefresh }) {
     roi: c.roi,
   }));
 
-  const gainTone = summary.pnl >= 0 ? 'text-brand-400' : 'text-accent-expense';
+  const gainTone = (summary?.pnl || 0) >= 0 ? 'text-brand-400' : 'text-accent-expense';
+  const historyGainTone = (historySummary?.pnl || 0) >= 0 ? 'text-brand-400' : 'text-accent-expense';
 
   return (
     <div className="space-y-5">
+      {investments.length > 0 && <>
       {/* Portfolio rollup */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <StatTile label="Invested" value={format(summary.invested)} />
@@ -183,6 +187,63 @@ export default function InvestmentDashboard({ data, onRefresh }) {
           ))}
         </motion.ul>
       </div>
+      </>}
+
+      {history.length > 0 && (
+        <section className="border-t border-white/[0.07] pt-5">
+          <div className="mb-4">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-green-300/80">Closed holdings</p>
+            <h4 className="mt-1 text-sm font-semibold text-white">Past investment performance</h4>
+            <p className="mt-1 text-xs leading-5 text-slate-400">See where you invested, how much came back, and the profit or loss for each completed investment.</p>
+          </div>
+
+          <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <StatTile label="Past investments" value={history.length} sub="Closed holdings" />
+            <StatTile label="Total invested" value={format(historySummary?.invested || 0)} />
+            <StatTile
+              label="Overall profit / loss"
+              value={`${(historySummary?.pnl || 0) >= 0 ? '+' : ''}${format(historySummary?.pnl || 0)}`}
+              tone={historyGainTone}
+              sub={`${(historySummary?.roi || 0) >= 0 ? '+' : ''}${historySummary?.roi || 0}% overall return`}
+            />
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl border border-white/[0.07]">
+            <table className="w-full min-w-[650px] text-left text-xs">
+              <thead className="bg-white/[0.035] text-slate-400">
+                <tr>
+                  <th className="px-4 py-3 font-medium">Investment</th>
+                  <th className="px-4 py-3 text-right font-medium">Invested</th>
+                  <th className="px-4 py-3 text-right font-medium">Returned / final value</th>
+                  <th className="px-4 py-3 text-right font-medium">Profit / loss</th>
+                  <th className="px-4 py-3 text-right font-medium">Closed</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                {history.map((inv) => {
+                  const recovered = inv.currentValue + inv.realizedValue;
+                  const profitable = inv.pnl >= 0;
+                  return (
+                    <tr key={inv.id} className="text-slate-200">
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-white">{inv.assetName}</p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">{inv.assetType} · opened {new Date(inv.openedAt || inv.createdAt).toLocaleDateString()}</p>
+                        {inv.notes && <p className="mt-0.5 max-w-56 truncate text-[11px] text-slate-500" title={inv.notes}>{inv.notes}</p>}
+                      </td>
+                      <td className="px-4 py-3 text-right tabular-nums">{format(inv.investedAmount)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums">{format(recovered)}</td>
+                      <td className={`px-4 py-3 text-right font-semibold tabular-nums ${profitable ? 'text-green-200' : 'text-rose-200'}`}>
+                        {profitable ? '+' : ''}{format(inv.pnl)} <span className="font-normal opacity-70">({profitable ? '+' : ''}{inv.roi}%)</span>
+                      </td>
+                      <td className="px-4 py-3 text-right text-slate-400">{inv.closedAt ? new Date(inv.closedAt).toLocaleDateString() : '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 }
