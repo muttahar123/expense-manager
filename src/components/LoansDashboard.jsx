@@ -68,14 +68,14 @@ export default function LoansDashboard({ loans = [], onRefresh }) {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 sm:p-4">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
+        <div className="min-w-0 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 sm:p-4">
           <p className="text-[11px] text-slate-400">People owe you</p>
-          <p className="mt-1 text-lg font-semibold tabular-nums text-green-200">{format(summary.Lent)}</p>
+          <p className="mt-1 break-words text-base font-semibold tabular-nums text-green-200 sm:text-lg">{format(summary.Lent)}</p>
         </div>
-        <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 sm:p-4">
+        <div className="min-w-0 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 sm:p-4">
           <p className="text-[11px] text-slate-400">You owe people</p>
-          <p className="mt-1 text-lg font-semibold tabular-nums text-white">{format(summary.Borrowed)}</p>
+          <p className="mt-1 break-words text-base font-semibold tabular-nums text-white sm:text-lg">{format(summary.Borrowed)}</p>
         </div>
       </div>
 
@@ -84,9 +84,9 @@ export default function LoansDashboard({ loans = [], onRefresh }) {
       </p>
 
       <form onSubmit={saveLoan} className="space-y-3 rounded-2xl border border-white/[0.07] bg-black/20 p-3 sm:p-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
           <h3 className="text-sm font-semibold text-white">Add a loan record</h3>
-          <div className="flex rounded-full border border-white/[0.08] bg-black/25 p-1" role="group" aria-label="Loan direction">
+          <div className="grid grid-cols-2 rounded-full border border-white/[0.08] bg-black/25 p-1 sm:flex" role="group" aria-label="Loan direction">
             {['Lent', 'Borrowed'].map((value) => (
               <button key={value} type="button" onClick={() => setDirection(value)} className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${direction === value ? 'bg-green-300 text-ink-900' : 'text-slate-400 hover:text-white'}`}>
                 {value === 'Lent' ? 'I lent' : 'I borrowed'}
@@ -139,17 +139,17 @@ export default function LoansDashboard({ loans = [], onRefresh }) {
                 </div>
               </div>
 
-              {loan.notes && <p className="mt-2 text-xs text-slate-400">{loan.notes}</p>}
+              {loan.notes && <p className="mt-2 break-words text-xs text-slate-400">{loan.notes}</p>}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
                 <span className="text-[11px] text-slate-500">{format(loan.repaidAmount)} repaid · {loan.payments.length} {loan.payments.length === 1 ? 'payment' : 'payments'}</span>
                 {!settled && <button type="button" onClick={() => { setPaymentFor(paymentFor === loan.id ? null : loan.id); setError(''); }} className="rounded-full border border-green-300/20 bg-green-300/[0.06] px-3 py-1.5 text-xs font-semibold text-green-100 transition hover:bg-green-300/10">{loan.direction === 'Lent' ? 'Record received' : 'Record repayment'}</button>}
               </div>
 
               {paymentFor === loan.id && !settled && (
-                <form onSubmit={(event) => savePayment(event, loan)} className="mt-3 grid gap-2 rounded-xl border border-white/[0.06] bg-black/20 p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                <form onSubmit={(event) => savePayment(event, loan)} className="mt-3 grid gap-2 rounded-xl border border-white/[0.06] bg-black/20 p-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
                   <Field label="Amount received/paid"><MoneyField value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} max={loan.outstandingAmount} placeholder="0.00" /></Field>
                   <Field label="Date"><input type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} required className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white outline-none focus:border-green-300/40" /></Field>
-                  <button disabled={paymentBusy} className="rounded-xl bg-green-300 px-4 py-2.5 text-xs font-semibold text-ink-900 disabled:opacity-50">{paymentBusy ? 'Saving…' : 'Save payment'}</button>
+                  <button disabled={paymentBusy} className="w-full rounded-xl bg-green-300 px-4 py-2.5 text-xs font-semibold text-ink-900 disabled:opacity-50 sm:w-auto">{paymentBusy ? 'Saving…' : 'Save payment'}</button>
                   <Field label="Payment note (optional)"><input value={paymentNote} onChange={(event) => setPaymentNote(event.target.value)} maxLength={300} placeholder="Note" className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white outline-none placeholder:text-slate-600 focus:border-green-300/40" /></Field>
                 </form>
               )}

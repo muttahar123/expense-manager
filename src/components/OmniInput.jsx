@@ -131,7 +131,7 @@ export default function OmniInput({ onSaved, investments = [] }) {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: 'easeOut' }}
-      className="glass-panel w-full max-w-md p-5 sm:p-6"
+      className="glass-panel w-full max-w-md min-w-0 p-4 sm:p-6"
     >
       <div className="mb-5 flex items-center justify-between">
         <div>
@@ -143,7 +143,7 @@ export default function OmniInput({ onSaved, investments = [] }) {
 
       {/* Segmented control */}
       <LayoutGroup>
-        <div className="relative grid grid-cols-4 gap-1 rounded-2xl bg-ink-900 p-1 mb-6">
+        <div className="relative mb-6 grid grid-cols-2 gap-1 rounded-2xl bg-ink-900 p-1 min-[420px]:grid-cols-4">
           {TX_TYPES.map((t) => {
             const active = type === t.key;
             return (
@@ -151,7 +151,7 @@ export default function OmniInput({ onSaved, investments = [] }) {
                 key={t.key}
                 type="button"
                 onClick={() => setType(t.key)}
-                className={`relative z-10 py-2.5 text-sm font-semibold rounded-xl transition-colors ${
+                className={`relative z-10 min-w-0 rounded-xl py-2.5 text-xs font-semibold transition-colors min-[420px]:text-sm ${
                   active ? 'text-ink-900' : 'text-slate-300 hover:text-white'
                 }`}
               >
@@ -307,7 +307,7 @@ export default function OmniInput({ onSaved, investments = [] }) {
         </AnimatePresence>
 
         {/* Date + Notes row */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2">
           <div>
             <label className="block text-xs font-medium text-slate-400 mb-1.5">Date</label>
             <input
@@ -347,7 +347,7 @@ export default function OmniInput({ onSaved, investments = [] }) {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="text-center text-sm text-accent-expense"
+              className="break-words text-center text-sm text-accent-expense"
             >
               Couldn’t save — {errorMessage}
             </motion.p>
@@ -357,7 +357,7 @@ export default function OmniInput({ onSaved, investments = [] }) {
     </motion.div>
     {fundsAlert && createPortal(
       <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" onMouseDown={(event) => { if (event.target === event.currentTarget) setFundsAlert(null); }}>
-        <div role="alertdialog" aria-modal="true" aria-labelledby="insufficient-funds-title" className="glass-panel w-full max-w-sm p-6 shadow-2xl">
+        <div role="alertdialog" aria-modal="true" aria-labelledby="insufficient-funds-title" className="glass-panel max-h-[calc(100dvh-2rem)] w-full max-w-sm overflow-y-auto p-4 shadow-2xl sm:p-6">
           <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full border border-amber-300/20 bg-amber-300/10 text-xl text-amber-200">!</div>
           <h3 id="insufficient-funds-title" className="text-lg font-semibold text-white">Not enough savings for this investment</h3>
           <p className="mt-2 text-sm leading-6 text-slate-300">This investment costs <strong className="text-white">{format(fundsAlert.requested)}</strong>, but your available balance is <strong className="text-white">{format(fundsAlert.available)}</strong>. Lower the amount or add income first.</p>

@@ -21,10 +21,10 @@ const signColor = (n) => (n >= 0 ? GAIN : LOSS);
 
 function StatTile({ label, value, sub, tone }) {
   return (
-    <div className="rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 sm:p-4">
+    <div className="min-w-0 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 sm:p-4">
       <p className="text-[11px] text-slate-400">{label}</p>
-      <p className={`mt-1 text-lg font-semibold tabular-nums sm:text-xl ${tone || 'text-slate-100'}`}>{value}</p>
-      {sub && <p className="mt-0.5 text-xs text-slate-500">{sub}</p>}
+      <p className={`mt-1 break-words text-base font-semibold tabular-nums sm:text-xl ${tone || 'text-slate-100'}`}>{value}</p>
+      {sub && <p className="mt-0.5 break-words text-xs text-slate-500">{sub}</p>}
     </div>
   );
 }
@@ -48,7 +48,7 @@ function HoldingRow({ inv, format, onUpdated }) {
 
   const up = inv.pnl >= 0;
   return (
-    <li className="flex items-center justify-between gap-3 py-3">
+    <li className="flex flex-col items-stretch justify-between gap-2 py-3 min-[420px]:flex-row min-[420px]:items-center min-[420px]:gap-3">
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold">{inv.assetName}</p>
         <p className="text-xs text-slate-500">
@@ -56,7 +56,7 @@ function HoldingRow({ inv, format, onUpdated }) {
         </p>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex min-w-0 items-center justify-between gap-2 min-[420px]:justify-start min-[420px]:gap-3">
         {editing ? (
           <div className="flex items-center gap-1">
             <input
@@ -123,7 +123,7 @@ export default function InvestmentDashboard({ data, onRefresh }) {
     <div className="space-y-5">
       {investments.length > 0 && <>
       {/* Portfolio rollup */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile label="Invested" value={format(summary.invested)} />
         <StatTile label="Current + returns" value={format(summary.current)} />
         <StatTile
@@ -160,7 +160,7 @@ export default function InvestmentDashboard({ data, onRefresh }) {
             <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" horizontal={false} />
               <XAxis type="number" tick={{ fill: '#94a3b8', fontSize: 10 }} axisLine={false} tickLine={false}
-                tickFormatter={(v) => format(v)} />
+                tickFormatter={(v) => format(v, { compact: true })} />
               <YAxis type="category" dataKey="name" tick={{ fill: '#cbd5d1', fontSize: 11 }} axisLine={false} tickLine={false} width={82} />
               <ReferenceLine x={0} stroke="rgba(255,255,255,0.35)" />
               <Tooltip
@@ -208,7 +208,31 @@ export default function InvestmentDashboard({ data, onRefresh }) {
             />
           </div>
 
-          <div className="overflow-x-auto rounded-2xl border border-white/[0.07]">
+          <ul className="space-y-2 sm:hidden">
+            {history.map((inv) => {
+              const recovered = inv.currentValue + inv.realizedValue;
+              const profitable = inv.pnl >= 0;
+              return (
+                <li key={inv.id} className="min-w-0 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3">
+                  <div className="flex min-w-0 items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm font-semibold text-white">{inv.assetName}</p>
+                      <p className="mt-0.5 break-words text-[11px] text-slate-500">{inv.assetType} · opened {new Date(inv.openedAt || inv.createdAt).toLocaleDateString()}</p>
+                    </div>
+                    <span className={`shrink-0 text-right text-xs font-semibold tabular-nums ${profitable ? 'text-green-200' : 'text-rose-200'}`}>{profitable ? '+' : ''}{format(inv.pnl)}<br />({profitable ? '+' : ''}{inv.roi}%)</span>
+                  </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2 border-t border-white/[0.06] pt-2 text-xs">
+                    <div><span className="block text-slate-500">Invested</span><span className="break-words text-slate-200">{format(inv.investedAmount)}</span></div>
+                    <div><span className="block text-slate-500">Returned / final</span><span className="break-words text-slate-200">{format(recovered)}</span></div>
+                    <div className="col-span-2"><span className="block text-slate-500">Closed</span><span className="text-slate-300">{inv.closedAt ? new Date(inv.closedAt).toLocaleDateString() : '—'}</span></div>
+                  </div>
+                  {inv.notes && <p className="mt-2 break-words text-[11px] text-slate-500">{inv.notes}</p>}
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="hidden overflow-x-auto rounded-2xl border border-white/[0.07] sm:block">
             <table className="w-full min-w-[650px] text-left text-xs">
               <thead className="bg-white/[0.035] text-slate-400">
                 <tr>

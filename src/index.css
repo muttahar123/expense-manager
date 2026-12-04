@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 :root {
   color-scheme: dark;
   font-synthesis: none;
@@ -34,6 +40,12 @@ textarea {
 button,
 select {
   -webkit-tap-highlight-color: transparent;
+}
+
+img,
+svg,
+canvas {
+  max-width: 100%;
 }
 
 .app-shell {
@@ -148,6 +160,12 @@ input[type='number'] {
 @media (max-width: 640px) {
   .glass-panel {
     border-radius: 1.15rem;
+  }
+
+  input:not([type='checkbox']),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
   }
 }
 

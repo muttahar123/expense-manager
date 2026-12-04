@@ -134,19 +134,19 @@ export default function Dashboard() {
 
         <section className="mb-6 grid grid-cols-2 gap-3 xl:grid-cols-4">
           {stats.map((stat, i) => (
-            <motion.article key={stat.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="glass-panel stat-card p-4 sm:p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-slate-400">{stat.label}</span>
+            <motion.article key={stat.label} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }} className="glass-panel stat-card min-w-0 p-2.5 sm:p-5">
+              <div className="flex min-w-0 items-start justify-between gap-2">
+                <span className="min-w-0 break-words text-xs font-medium text-slate-400">{stat.label}</span>
                 <span className={`h-2 w-2 rounded-full ${stat.marker} shadow-[0_0_12px_rgba(134,239,172,0.5)]`} />
               </div>
-              <p className="mt-3 break-words text-xl font-semibold tracking-tight text-white sm:text-2xl">{loading && !totals ? '—' : format(stat.value)}</p>
-              <p className="mt-1 text-[11px] text-slate-500">{stat.note}</p>
+              <p className="mt-3 whitespace-nowrap text-[clamp(0.7rem,3.8vw,1.125rem)] font-semibold tracking-tight text-white sm:text-2xl">{loading && !totals ? '—' : format(stat.value)}</p>
+              <p className="mt-1 break-words text-[11px] leading-4 text-slate-500">{stat.note}</p>
             </motion.article>
           ))}
         </section>
 
-        <main className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
-          <div className="order-2 space-y-5 lg:order-1 lg:space-y-6">
+        <main className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
+          <div className="order-2 min-w-0 space-y-5 lg:order-1 lg:space-y-6">
             <section className="glass-panel p-4 sm:p-6">
               <SectionTitle eyebrow="This month only" title="Income, spending & what remains" detail="This month’s saved amount is different from your running savings balance above, which includes previous months and open loans." />
               <CashflowBreakdown summary={cashflowSummary} />
@@ -187,7 +187,7 @@ export default function Dashboard() {
             </section>
           </div>
 
-          <aside className="order-1 lg:order-2 lg:sticky lg:top-5">
+          <aside className="order-1 min-w-0 lg:order-2 lg:sticky lg:top-5">
             <OmniInput onSaved={refresh} investments={portfolio?.investments || []} />
           </aside>
         </main>

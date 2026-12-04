@@ -32,7 +32,7 @@ export default function InsightsPanel({ data, loading }) {
           className={`flex gap-3 rounded-xl border px-3 py-3 text-sm ${levelStyle[it.level] || levelStyle.info}`}
         >
           <span className="mt-0.5 font-bold">{levelIcon[it.level] || 'i'}</span>
-          <span className="text-slate-200/90">
+          <span className="min-w-0 break-words text-slate-200/90">
             <span className="font-semibold">{it.category}: </span>
             {it.message}
           </span>

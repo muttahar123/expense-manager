@@ -33,9 +33,9 @@ export default function CashflowBreakdown({ summary }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.08] bg-gradient-to-br from-green-400/[0.12] via-white/[0.035] to-transparent p-4 sm:flex-row sm:items-end sm:justify-between sm:p-5">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-400">Regular income · this month</p>
-          <p className="mt-1 text-3xl font-semibold tracking-tight text-white sm:text-4xl">{format(income)}</p>
+          <p className="mt-1 break-words text-3xl font-semibold tracking-tight text-white sm:text-4xl">{format(income)}</p>
         </div>
         <div className="sm:min-w-64">
           <div className="rounded-xl border border-white/[0.08] bg-black/20 p-3">
@@ -47,7 +47,7 @@ export default function CashflowBreakdown({ summary }) {
 
       {investmentReturns > 0 && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-green-300/15 bg-green-300/[0.04] px-4 py-3 text-sm">
-          <span className="text-slate-300">Investment payouts added to savings</span>
+          <span className="min-w-0 break-words text-slate-300">Investment payouts added to savings</span>
           <span className="shrink-0 font-semibold tabular-nums text-green-100">{format(investmentReturns)}</span>
         </div>
       )}
@@ -59,9 +59,9 @@ export default function CashflowBreakdown({ summary }) {
           const width = Math.min(share, 100);
           return (
             <div key={key}>
-              <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
-                <span className="font-medium text-slate-200">{label}</span>
-                <span className="shrink-0 text-right tabular-nums text-slate-300">
+              <div className="mb-1.5 flex flex-col gap-0.5 text-sm min-[420px]:flex-row min-[420px]:items-center min-[420px]:justify-between min-[420px]:gap-3">
+                <span className="min-w-0 break-words font-medium text-slate-200">{label}</span>
+                <span className="max-w-full text-left tabular-nums text-slate-300 min-[420px]:shrink-0 min-[420px]:text-right">
                   {format(amount)}<span className="ml-2 text-xs text-slate-500">{Math.round(share)}%</span>
                 </span>
               </div>
@@ -91,9 +91,9 @@ export default function CashflowBreakdown({ summary }) {
           <h3 className="mb-2 text-sm font-semibold text-white">What you spent on</h3>
           <ul className="divide-y divide-white/[0.05]">
             {expenseCategories.map(({ category, amount }) => (
-              <li key={category} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="text-slate-300">{category}</span>
-                <span className="text-right font-medium tabular-nums text-slate-100">{format(amount)}</span>
+              <li key={category} className="flex flex-col gap-0.5 py-2 text-sm min-[420px]:flex-row min-[420px]:items-center min-[420px]:justify-between min-[420px]:gap-3">
+                <span className="min-w-0 break-words text-slate-300">{category}</span>
+                <span className="text-left font-medium tabular-nums text-slate-100 min-[420px]:shrink-0 min-[420px]:text-right">{format(amount)}</span>
               </li>
             ))}
           </ul>
