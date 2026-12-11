@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import OmniInput from './components/OmniInput.jsx';
 import InsightsPanel from './components/InsightsPanel.jsx';
@@ -57,6 +58,86 @@ function SectionTitle({ eyebrow, title, detail }) {
   );
 }
 
+function fullDateTime(value) {
+  if (!value) return 'Not recorded';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Not recorded';
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'long', timeStyle: 'short' }).format(date);
+}
+
+function DetailField({ label, children }) {
+  return (
+    <div className="rounded-xl border border-white/[0.07] bg-white/[0.025] p-3.5">
+      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">{label}</p>
+      <div className="mt-1.5 break-words text-sm leading-6 text-slate-100">{children}</div>
+    </div>
+  );
+}
+
+function ActivityDetail({ transaction, format, onClose }) {
+  useEffect(() => {
+    const onKeyDown = (event) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  if (!transaction) return null;
+  const investment = transaction.investment;
+  const isInvestmentPayout = Boolean(investment) && /^Investment (return|sale)$/i.test(transaction.category || '');
+  const displayType = isInvestmentPayout ? 'Investment payout' : transaction.type;
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section role="dialog" aria-modal="true" aria-labelledby="activity-detail-title" className="glass-panel max-h-[92vh] w-full max-w-2xl overflow-y-auto p-5 sm:p-7">
+        <header className="mb-6 flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-green-300/80">Activity details</p>
+            <h2 id="activity-detail-title" className="mt-1 break-words text-xl font-semibold text-white sm:text-2xl">{transaction.category || displayType}</h2>
+            <p className="mt-1 text-sm text-slate-400">{displayType} · {transaction.bucket || 'No budget bucket'}</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close activity details" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 text-lg text-slate-300 hover:bg-white/[0.06]">×</button>
+        </header>
+
+        <div className="mb-5 rounded-2xl border border-green-300/15 bg-green-300/[0.06] p-4">
+          <p className="text-xs text-green-100/65">Recorded amount</p>
+          <p className="mt-1 text-3xl font-semibold tabular-nums text-white">{format(transaction.amount)}</p>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <DetailField label="Transaction date & time">{fullDateTime(transaction.date)}</DetailField>
+          <DetailField label="Added to tracker">{fullDateTime(transaction.createdAt)}</DetailField>
+          <DetailField label="Activity type">{displayType}</DetailField>
+          <DetailField label="Category / asset">{transaction.category || 'Not specified'}</DetailField>
+          <DetailField label="Budget bucket">{transaction.bucket || 'Not assigned'}</DetailField>
+          {transaction.investmentId && <DetailField label="Investment record ID">{transaction.investmentId}</DetailField>}
+        </div>
+
+        <div className="mt-3">
+          <DetailField label="Note / reason">{transaction.notes || 'No note or reason was entered for this activity.'}</DetailField>
+        </div>
+
+        {investment && (
+          <section className="mt-5 border-t border-white/[0.07] pt-5">
+            <h3 className="mb-3 text-sm font-semibold text-white">Linked investment</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <DetailField label="Holding">{investment.assetName} · {investment.assetType}</DetailField>
+              <DetailField label="Status">{investment.status || 'Not available'}</DetailField>
+              <DetailField label="Original amount invested">{format(investment.investedAmount)}</DetailField>
+              <DetailField label="Current value">{format(investment.currentValue)}</DetailField>
+              <DetailField label="Recorded returns">{format(investment.realizedValue)}</DetailField>
+              <DetailField label="Investment opened">{fullDateTime(investment.openedAt)}</DetailField>
+            </div>
+            {investment.notes && <div className="mt-3"><DetailField label="Investment note">{investment.notes}</DetailField></div>}
+          </section>
+        )}
+
+        <p className="mt-5 break-all text-[10px] text-slate-600">Activity ID: {transaction.id}</p>
+      </section>
+    </div>,
+    document.body
+  );
+}
+
 export default function Dashboard() {
   const { format, loading: userLoading, schemaMissing } = useUser();
   const [insights, setInsights] = useState(null);
@@ -64,13 +145,14 @@ export default function Dashboard() {
   const [portfolio, setPortfolio] = useState(null);
   const [loans, setLoans] = useState([]);
   const [schemaError, setSchemaError] = useState(false);
+  const [selectedActivity, setSelectedActivity] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
       const [nextInsights, transactions, investments, loanRecords] = await Promise.all([
-        getInsights(thisMonthRange()), listTransactions({ limit: 6 }), listInvestments(), listLoans(),
+        getInsights(thisMonthRange()), listTransactions({ all: true }), listInvestments(), listLoans(),
       ]);
       setInsights(nextInsights);
       setRecent(transactions);
@@ -167,19 +249,22 @@ export default function Dashboard() {
             </section>
 
             <section className="glass-panel p-4 sm:p-6">
-              <SectionTitle eyebrow="Latest entries" title="Recent activity" />
+              <SectionTitle eyebrow="Latest entries" title={`All activity${recent.length ? ` · ${recent.length}` : ''}`} detail="Every recorded transaction is listed here. Select an entry to see its full details and notes." />
               {recent.length === 0 ? <p className="rounded-2xl border border-white/[0.06] bg-black/20 px-4 py-6 text-center text-sm text-slate-400">Nothing here yet. Add your first entry above.</p> : (
-                <ul className="divide-y divide-white/[0.07]">
+                <ul className="max-h-[42rem] divide-y divide-white/[0.07] overflow-y-auto pr-1">
                   {recent.map((transaction) => (
-                    <li key={transaction.id} className="flex min-w-0 items-center justify-between gap-3 py-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${typeDot[transaction.type] || 'bg-white/50'}`} />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-white">{transaction.investment ? `${transaction.category} · Investment` : transaction.category}</p>
-                          <p className="mt-0.5 text-[11px] text-slate-500">{new Date(transaction.date).toLocaleDateString()} · {transaction.bucket}</p>
+                    <li key={transaction.id}>
+                      <button type="button" onClick={() => setSelectedActivity(transaction)} className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-white/[0.035] focus-visible:bg-white/[0.035]">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${typeDot[transaction.type] || 'bg-white/50'}`} />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-medium text-white">{transaction.category || transaction.type}</p>
+                            <p className="mt-0.5 truncate text-[11px] text-slate-500">{transaction.type}{transaction.bucket ? ` · ${transaction.bucket}` : ''} · {fullDateTime(transaction.date)}</p>
+                            {transaction.notes && <p className="mt-1 truncate text-xs text-slate-400">{transaction.notes}</p>}
+                          </div>
                         </div>
-                      </div>
-                      <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-200">{format(transaction.amount)}</span>
+                        <span className="flex shrink-0 items-center gap-2 text-sm font-semibold tabular-nums text-slate-200">{format(transaction.amount)}<span aria-hidden="true" className="text-slate-500">›</span></span>
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -193,6 +278,7 @@ export default function Dashboard() {
         </main>
         <footer className="pt-8 text-center text-[10px] tracking-wide text-slate-600">DESIGNED BY MUTTAHAR · POWERED BY SUPABASE</footer>
       </div>
+      <ActivityDetail transaction={selectedActivity} format={format} onClose={() => setSelectedActivity(null)} />
     </div>
   );
 }

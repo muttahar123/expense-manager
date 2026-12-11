@@ -80,7 +80,19 @@ function mapTransaction(row) {
     id: row.id, type: row.type, amount: Number(row.amount) || 0,
     category: row.category, bucket: row.bucket, date: row.date,
     notes: row.notes || undefined,
-    investment: investment ? { id: investment.id, assetName: investment.asset_name, assetType: investment.asset_type } : row.investment_id || null,
+    investmentId: row.investment_id || investment?.id || null,
+    investment: investment ? {
+      id: investment.id,
+      assetName: investment.asset_name,
+      assetType: investment.asset_type,
+      investedAmount: Number(investment.invested_amount) || 0,
+      currentValue: Number(investment.current_value) || 0,
+      realizedValue: Number(investment.realized_value) || 0,
+      status: investment.status,
+      openedAt: investment.opened_at,
+      closedAt: investment.closed_at,
+      notes: investment.notes || undefined,
+    } : null,
     createdAt: row.created_at,
   };
 }
@@ -212,11 +224,27 @@ export async function createInvestmentReturn(input) {
 }
 
 export async function listTransactions(params = {}) {
-  let query = supabase.from('transactions').select('*, investment:investments(id, asset_name, asset_type)').order('date', { ascending: false }).limit(Math.min(Number(params.limit) || 100, 500));
-  if (params.type) query = query.eq('type', params.type);
-  if (params.from) query = query.gte('date', new Date(params.from).toISOString());
-  if (params.to) query = query.lte('date', new Date(params.to).toISOString());
-  return unwrap(await query).map(mapTransaction);
+  const select = '*, investment:investments(id, asset_name, asset_type, invested_amount, current_value, realized_value, status, opened_at, closed_at, notes)';
+  const makeQuery = () => {
+    let query = supabase.from('transactions').select(select).order('date', { ascending: false }).order('created_at', { ascending: false });
+    if (params.type) query = query.eq('type', params.type);
+    if (params.from) query = query.gte('date', new Date(params.from).toISOString());
+    if (params.to) query = query.lte('date', new Date(params.to).toISOString());
+    return query;
+  };
+
+  if (params.all) {
+    const pageSize = 500;
+    const rows = [];
+    for (let offset = 0; ; offset += pageSize) {
+      const page = unwrap(await makeQuery().range(offset, offset + pageSize - 1));
+      rows.push(...page);
+      if (page.length < pageSize) return rows.map(mapTransaction);
+    }
+  }
+
+  const limit = Math.min(Number(params.limit) || 100, 500);
+  return unwrap(await makeQuery().limit(limit)).map(mapTransaction);
 }
 
 export async function deleteTransaction(id) {
